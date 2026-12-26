@@ -255,6 +255,52 @@ func TestRenderTemplateIgnoresPaxosTables(t *testing.T) {
 	}
 }
 
+func TestRenderTemplateIgnoresCDCLogTables(t *testing.T) {
+	pkgname := *flagPkgname
+	ignoreNames := *flagIgnoreNames
+	ignoreIndexes := *flagIgnoreIndexes
+	t.Cleanup(func() {
+		*flagPkgname = pkgname
+		*flagIgnoreNames = ignoreNames
+		*flagIgnoreIndexes = ignoreIndexes
+	})
+
+	*flagPkgname = "schemagentest"
+	*flagIgnoreNames = ""
+	*flagIgnoreIndexes = false
+
+	idColumn := &gocql.ColumnMetadata{Name: "id", Type: "uuid"}
+	emailColumn := &gocql.ColumnMetadata{Name: "email", Type: "text"}
+	cdcStreamColumn := &gocql.ColumnMetadata{Name: "cdc$stream_id", Type: "blob"}
+	b, err := renderTemplate(&gocql.KeyspaceMetadata{
+		Tables: map[string]*gocql.TableMetadata{
+			"users": {
+				Name:           "users",
+				Columns:        map[string]*gocql.ColumnMetadata{"id": idColumn, "email": emailColumn},
+				OrderedColumns: []string{"id", "email"},
+				PartitionKey:   []*gocql.ColumnMetadata{idColumn},
+			},
+			"users_scylla_cdc_log": {
+				Name:           "users_scylla_cdc_log",
+				Columns:        map[string]*gocql.ColumnMetadata{"cdc$stream_id": cdcStreamColumn},
+				OrderedColumns: []string{"cdc$stream_id"},
+				PartitionKey:   []*gocql.ColumnMetadata{cdcStreamColumn},
+			},
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	source := string(b)
+	if !strings.Contains(source, "Users = table.New") {
+		t.Fatalf("generated source does not include user table:\n%s", source)
+	}
+	if strings.Contains(source, "cdc") {
+		t.Fatalf("generated source includes CDC log table:\n%s", source)
+	}
+}
+
 func TestRenderTemplateRejectsNonComparableMapKeys(t *testing.T) {
 	pkgname := *flagPkgname
 	ignoreNames := *flagIgnoreNames

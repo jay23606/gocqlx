@@ -118,7 +118,10 @@ func renderTemplate(md *gocql.KeyspaceMetadata) ([]byte, error) {
 		delete(md.Indexes, name)
 	}
 	for name := range md.Tables {
-		if strings.HasSuffix(name, "$paxos") {
+		// Skip internal Paxos tables and CDC log tables; their names
+		// contain characters (such as '$') that cannot be converted to
+		// Go identifiers.
+		if strings.HasSuffix(name, "$paxos") || strings.HasSuffix(name, "_scylla_cdc_log") {
 			delete(md.Tables, name)
 		}
 	}
